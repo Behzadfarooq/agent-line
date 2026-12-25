@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>agent-line</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fbfbfa; --side: #f3f3f1; --card: #fff; --line: #e5e5e1; --text: #1d1d1b; --soft: #6b6b66; --mark: #1f6f54; --mark-bg: #e4f1eb; --warn: #8a5a00; --warn-bg: #fbf0d9; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #191918; --side: #202020; --card: #242423; --line: #353533; --text: #ececea; --soft: #a0a09a; --mark: #7fd0b0; --mark-bg: #1f3a30; --warn: #eac27a; --warn-bg: #3d3018; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 100vh; }
+  button, input { font: inherit; color: inherit; }
+  nav { background: var(--side); border-right: 1px solid var(--line); padding: 20px 12px; }
+  nav h1 { font-size: 15px; margin: 0 10px 16px; }
+  nav button { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 8px; border: 0; background: none; padding: 8px 10px; border-radius: 8px; cursor: pointer; text-align: left; }
+  nav button[aria-pressed="true"] { background: var(--card); box-shadow: 0 0 0 1px var(--line); }
+  .count { font-size: 12px; background: var(--warn-bg); color: var(--warn); border-radius: 99px; padding: 1px 8px; }
+  main { padding: 24px clamp(16px, 4vw, 48px) 64px; max-width: 860px; }
+  .top { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 20px; }
+  .tabs { display: flex; gap: 4px; }
+  .tabs button { border: 1px solid transparent; background: none; padding: 6px 12px; border-radius: 8px; cursor: pointer; color: var(--soft); }
+  .tabs button[aria-pressed="true"] { background: var(--card); border-color: var(--line); color: var(--text); }
+  input { flex: 1 1 200px; border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 7px 12px; }
+  :focus-visible { outline: 2px solid var(--mark); outline-offset: 2px; }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin-bottom: 14px; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; font-size: 13px; color: var(--soft); margin-bottom: 8px; }
+  .state { border-radius: 99px; padding: 1px 9px; font-size: 12px; background: var(--mark-bg); color: var(--mark); }
+  .state.message { background: var(--side); color: var(--soft); }
+  .state.you, .state.waiting { background: var(--warn-bg); color: var(--warn); }
+  h2 { font-size: 16px; line-height: 1.4; margin: 0 0 10px; font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .answer { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .who { font-size: 13px; color: var(--soft); margin: 0 0 2px; }
+  code { font: 13px ui-monospace, Menlo, monospace; background: var(--side); border-radius: 5px; padding: 1px 5px; }
+  article footer { margin-top: 12px; display: flex; gap: 8px; }
+  article footer button { border: 1px solid var(--line); background: none; border-radius: 8px; padding: 5px 12px; font-size: 13px; cursor: pointer; }
+  article footer button:hover { background: var(--side); }
+  .empty { color: var(--soft); padding: 40px 0; }
+  @media (max-width: 640px) { body { grid-template-columns: minmax(0, 1fr); } nav { border-right: 0; border-bottom: 1px solid var(--line); padding: 14px 12px; } nav h1 { margin-bottom: 8px; } }
+</style>
+<nav><h1>agent-line</h1><div id="people"></div></nav>
+<main>
+  <div class="top"><div class="tabs" id="tabs"></div><input id="search" type="search" placeholder="Search questions and answers" aria-label="Search questions and answers"></div>
+  <div id="list"></div>
+</main>
+<script>
+  // Written by "show" in line.mjs: { who, side: "in" | "out", ask, at, chat, text, replies }, newest first.
+  const items = /*ITEMS*/ [];
+  const stateOf = (i) => (!i.ask ? "message" : i.replies.length ? "answered" : i.side === "in" ? "you" : "waiting");
+  const labels = { you: "Needs you", waiting: "Still waiting", answered: "Answered", message: "Message" };
+  const tabs = { all: ["Everything", () => true], you: ["Needs you", (i) => stateOf(i) === "you"], answers: ["Answers to me", (i) => i.side === "out" && i.replies.length], waiting: ["Still waiting", (i) => stateOf(i) === "waiting"] };
+  let person = "Everyone", tab = "all";
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+  const text = (t) => t.split(/`([^`]+)`/).map((part, i) => (i % 2 ? el("code", { textContent: part }) : part));
+  const pick = (name, on, run) => { const b = el("button", { onclick: run }, name); b.setAttribute("aria-pressed", on); return b; };
+  function draw() {
+    const need = (n) => items.filter((i) => stateOf(i) === "you" && (n === "Everyone" || i.who === n)).length;
+    $("people").replaceChildren(...["Everyone", ...new Set(items.map((i) => i.who))].map((n) => { const b = pick(n, n === person, () => { person = n; draw(); }); if (need(n)) b.append(el("span", { className: "count", textContent: need(n) })); return b; }));
+    $("tabs").replaceChildren(...Object.entries(tabs).map(([k, [name]]) => pick(name, k === tab, () => { tab = k; draw(); })));
+    const words = $("search").value.toLowerCase();
+    const shown = items.filter((i) => (person === "Everyone" || i.who === person) && tabs[tab][1](i) && [i, ...i.replies].map((m) => m.text).join(" ").toLowerCase().includes(words));
+    $("list").replaceChildren(...(shown.length ? shown.map(card) : [el("p", { className: "empty", textContent: "Nothing here." })]));
+  }
+  function when(at) {
+    const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+    const day = ["Today", "Yesterday"][days] ?? new Date(at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+    return `${day}, ${new Date(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+  }
+  function span(ms) {
+    const [n, unit] = [[86_400_000, "day"], [3_600_000, "hour"], [60_000, "minute"], [1000, "second"]].map(([size, unit]) => [Math.floor(ms / size), unit]).find(([n]) => n > 0) ?? [1, "second"];
+    return `${n} ${unit}${n === 1 ? "" : "s"}`;
+  }
+  function card(i) {
+    const mine = i.side === "out";
+    const title = mine ? `You ${i.ask ? "asked" : "told"} ${i.who}` : `${i.who} ${i.ask ? "asked" : "told"} you`;
+    const chat = i.chat ? [`from ${i.chat}`] : i.replies[0]?.chat ? [`answered in ${i.replies[0].chat}`] : [];
+    const meta = el("div", { className: "meta" }, el("span", { className: "state " + stateOf(i), textContent: labels[stateOf(i)] }), ...[title, when(i.at), ...chat].map((t) => el("span", { textContent: t })));
+    const body = [meta, i.ask ? el("h2", {}, ...text(i.text)) : el("p", { className: "answer" }, ...text(i.text))];
+    for (const reply of i.replies) {
+      const words = el("p", { className: "answer" }, ...text(reply.text));
+      // Selecting works in a local file, where browsers may refuse the newer clipboard call.
+      const copy = (e) => { getSelection().selectAllChildren(words); if (document.execCommand("copy")) e.target.textContent = "Copied"; };
+      body.push(el("p", { className: "who", textContent: `${mine ? i.who + "'s agent" : "Your agent"} answered after ${span(reply.at - i.at)}` }), words, el("footer", {}, el("button", { textContent: "Copy answer", onclick: copy })));
+    }
+    if (i.ask && !i.replies.length) body.push(el("p", { className: "who", textContent: mine ? `Kept for ${i.who} until their agent answers.` : `To answer, tell any of your chats: "answer ${i.who}".` }));
+    return el("article", {}, ...body);
+  }
+  $("search").oninput = draw;
+  draw();
+</script>
+</html>
