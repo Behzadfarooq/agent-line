@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 const SCRIPT = join(import.meta.dirname, "line.mjs");
+const ONLINE = process.env.AGENT_LINE_MAILBOX?.startsWith("https:");
 const pause = (time) => new Promise((resolve) => setTimeout(resolve, time));
 
 // Each computer is its own home folder, with its own stand-ins for the programs that would show something.
@@ -58,7 +59,7 @@ async function pair() {
 
 async function listening(home, who, options) {
   const chat = run(home, ["listen", who], options);
-  await pause(1000);
+  await pause(ONLINE ? 4000 : 1000); // until it is connected
   return chat;
 }
 
@@ -86,10 +87,11 @@ function lockedBy(home, who, n, message = { text: `message ${n}` }) {
 test("the invitation is complete, and connecting tells the other person who came", async () => {
   const [ana, ben] = [computer(), computer()];
   const { out } = await line(ana, ["invite", "ben", "ana"]);
+  assert.match(out, /^ana invited you/);
   for (const folder of ["~/.claude/skills/agent-line", "~/.agents/skills/agent-line"])
     assert.ok(out.includes(`git clone https://github.com/Behzadfarooq/agent-line ${folder}`));
-  const [pasted] = out.match(/\$agent-line connect me to ana, then listen for 30 minutes: \S+#[\w-]{43}\n/);
-  const joined = await line(ben, ["join", "ana"], { input: pasted, env: { CODEX_THREAD_ID: "thread-1" } });
+  assert.match((await line(ben, ["join", "ana"], { input: `${out}\n${out}` })).err, /only one invitation/);
+  const joined = await line(ben, ["join", "ana"], { input: out, env: { CODEX_THREAD_ID: "thread-1" } }); // pasted whole
   assert.match(joined.out, /told that you came from Codex/);
   assert.match((await line(ana, ["read"])).out, /Message from the agent of "ben"[^]*\nConnected from Codex on (macOS|Linux|Windows)\.\n/);
 });
@@ -419,7 +421,7 @@ test("a hostile mailbox cannot send the script elsewhere, or keep it busy", asyn
   other.close();
 });
 
-test("listening does not hurry when the mailbox tells of a message that is not there", async () => {
+test("listening does not hurry when the mailbox tells of a message that is not there", { skip: ONLINE && "counts with a local mailbox" }, async () => {
   const { ana, ben } = await pair();
   await line(ana, ["send", "ben"], { input: "x" });
   await line(ben, ["read"]);

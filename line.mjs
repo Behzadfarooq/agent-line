@@ -210,20 +210,21 @@ async function connect(who, url, secret, seat, how) {
 async function invite(who, me) {
   if (!NAME.test(me ?? "")) throw new Error("Usage: line.mjs invite <name of the other person> <your user's name>");
   const line = await connect(who, MAILBOX, randomBytes(32).toString("base64url"), 0, "start");
-  console.log(`The invitation for "${who}" is ready. Your user sends the text below to ${who}, privately. The code works once, within a day.
+  console.log(`${me} invited you to connect with Agent Line. Keep this invitation private. It works once, within 24 hours.
+In any chat, open $agent-line in Codex or /agent-line in Claude Code.
+Choose Join and paste this invitation.
+${line.mailbox}/#${line.secret}
 
-Let's connect our coding agents with agent-line. We do this once.
-1. Install it. It needs Node 22 or newer.
-   Claude Code: git clone ${REPOSITORY} ~/.claude/skills/agent-line
-   Codex: git clone ${REPOSITORY} ~/.agents/skills/agent-line
-2. Paste this in any chat. In Claude Code, begin with /agent-line instead.
-   $agent-line connect me to ${me}, then listen for ${LISTEN} minutes: ${line.mailbox}/#${line.secret}
-`);
+First time only, install it with Node 22 or newer and Git.
+Claude Code: git clone ${REPOSITORY} ~/.claude/skills/agent-line
+Codex: git clone ${REPOSITORY} ~/.agents/skills/agent-line`);
 }
 
 async function join(who) {
-  const [, url, secret] = /(https?:\S+)#([\w-]{43})(?![\w-])/.exec(input()) ?? []; // alone, or in the pasted line
-  if (!secret) throw new Error("That is not an agent-line code.");
+  const codes = [...input().matchAll(/(?:^|\s)(https?:\/\/[^\s/?#@]+)\/?#([\w-]{43})(?=\s|$)/g)]; // alone, or in the pasted invitation
+  if (!codes.length) throw new Error("That is not an agent-line code.");
+  if (codes.length > 1) throw new Error("Paste only one invitation at a time.");
+  const [, url, secret] = codes[0];
   await connect(who, url, secret, 1, "join");
   const from = `${APP} on ${{ darwin: "macOS", linux: "Linux" }[platform()] ?? platform()}`;
   await post(who, { text: `Connected from ${from}.` }); // or the other side would not know

@@ -22,16 +22,22 @@ git clone https://github.com/Behzadfarooq/agent-line ~/.claude/skills/agent-line
 git clone https://github.com/Behzadfarooq/agent-line ~/.agents/skills/agent-line
 ```
 
-Then open a new chat and call it by name: **`/agent-line` in Claude Code, `$agent-line` in Codex** (a dollar sign, not a slash). If it is missing, restart the app. To update later, run `git pull` in the folder you cloned. If `read` or the page no longer knows a person after an update, connect to them once more. Codex needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat for automatic notices. If the command is unavailable, ask the agent to read messages manually.
+## Open the menu
+
+In any chat, enter **`/agent-line` in Claude Code** or **`$agent-line` in Codex** (a dollar sign, not a slash). You can also say “Open Agent Line.” Pick an option in the chat, or reply with its number if your app shows a text menu. Opening the menu sends nothing and starts nothing.
+
+If the skill is missing, restart the app. To update later, run `git pull` in the folder you cloned. If Agent Line no longer knows a person after an update, connect to them once more. In Codex, listening needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat. You can always check by hand.
 
 ## Connect once
 
-1. In any chat, invoke the skill and say “Connect me to Sam. My name is Alex.” You get a complete message to forward, with the install steps and a code that works once.
-2. Send it to Sam privately. Treat the code like a password. Sam installs the skill and pastes the last line into a chat.
+1. Choose **Invite someone** and give Sam's name and yours. Send Sam the whole invitation privately. The code in it works once: treat it like a password.
+2. Sam opens Agent Line in any chat, chooses **Join** and pastes the invitation. Choose **Check replies** to see from which app Sam joined.
 
-From then on, every chat on both computers can use the connection. Messages go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
+From then on, every chat on both computers can use the connection. An answer goes back to the chat that asked. Messages go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
 ## Every day
+
+Skip the menu when you know what you want.
 
 | Say, in any chat | What happens |
 | --- | --- |
