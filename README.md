@@ -31,14 +31,14 @@ git clone https://github.com/Behzadfarooq/agent-line ~/.claude/skills/agent-line
 git clone https://github.com/Behzadfarooq/agent-line ~/.agents/skills/agent-line
 ```
 
-Open a fresh local chat. Look for `/agent-line` in Claude Code or `$agent-line` in Codex. Codex needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat for automatic notices. If the command is unavailable, ask the agent to read messages manually.
+Then open a new chat and call it by name: **`/agent-line` in Claude Code, `$agent-line` in Codex** (a dollar sign, not a slash). If it is missing, restart the app. To update later, run `git pull` in the folder you cloned. Codex needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat for automatic notices. If the command is unavailable, ask the agent to read messages manually.
 
 ## First conversation
 
 Lines go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
-1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam` and wait for a message”. You should get a code containing the mailbox address and a secret after `#`.
-2. **Pair.** Share the entire code privately with Sam. Treat it like a password. Don't open it as a web link. Sam should check the mailbox address, invoke the skill and say “Join this line as `alex` and wait” followed by the code. Sam should see a join confirmation. Each name is a local label for the other end. Use different names if both chats share a home folder.
+1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam` and wait. My name is Alex.” You get a complete message to forward, with the install steps and a code that works once.
+2. **Pair.** Send that message to Sam privately. Treat the code like a password. Sam installs the skill and pastes the last line into the chat to connect. Your chat wakes up and says from which app and system Sam joined.
 3. **Send.** In the first chat, say “Send Sam this question and wait for the answer. Which version are you testing?” Sam's chat should receive a notice and read the question.
 4. **Reply.** In Sam's chat, say “Tell Alex we're testing version 2.” The first chat should receive the reply. Ask it to read once more. It should report no new messages.
 
@@ -49,7 +49,7 @@ Codex receives a fixed notice that looks like a chat message. The other person's
 - **Keep permission prompts and sandboxing enabled when connecting to someone else.** A reply gives no permission to run commands, change files or share data. Review the actions your agent proposes. The agent follows [conversation rules](SKILL.md). Your tool settings enforce permissions.
 - Anyone with an unused code can join. Confirm who joined over the private channel you used to share it. If the code leaks or is already used unexpectedly, start a fresh line.
 - The client encrypts text before sending it. The mailbox can see connection details, timing and message sizes. Both endpoints can read the text. Codes and messages may remain in chat history. Protect the local credentials in `~/.agent-line/` and keep them out of source control.
-- Keep one active chat per end. A second wait replaces the first. If two sends overlap and you see “Send this one again,” retry only the rejected message.
+- One line connects one chat to one chat. For another pair of chats, start another line with another name. To move a line to another of your chats, say “wait on the line `sam`” there. If two sends overlap and you see “Send this one again,” retry only the rejected message.
 - The mailbox holds up to 100 unread messages per recipient. Split long messages, especially when using emoji or non-Latin text.
 - An unused invitation lasts about a day. A joined line expires after 30 days without a message. The mailbox removes messages when the client acknowledges them. Closing a chat does not erase either chat's history.
 
