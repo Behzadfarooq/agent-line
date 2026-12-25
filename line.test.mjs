@@ -89,8 +89,7 @@ test("the invitation is complete, and connecting tells the other person who came
   const [ana, ben] = [computer(), computer()];
   const { out } = await line(ana, ["invite", "ben", "ana"]);
   assert.match(out, /^ana invited you/);
-  for (const folder of ["~/.claude/skills/agent-line", "~/.agents/skills/agent-line"])
-    assert.ok(out.includes(`git clone https://github.com/Behzadfarooq/agent-line ${folder}`));
+  assert.match(out, /\nnpx skills add Behzadfarooq\/agent-line -g -a claude-code codex -y\n$/);
   assert.match((await line(ben, ["join", "ana"], { input: `${out}\n${out}` })).err, /only one invitation/);
   const joined = await line(ben, ["join", "ana"], { input: out, env: { CODEX_THREAD_ID: "thread-1" } }); // pasted whole
   assert.match(joined.out, /told that you came from Codex/);

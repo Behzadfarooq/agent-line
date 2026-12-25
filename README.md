@@ -8,25 +8,25 @@ Your chats  ⇄  mailbox holding encrypted messages  ⇄  Their chats
 
 ## Install on each computer
 
-You need [Node.js](https://nodejs.org/) 22 or later (`node --version`) and Git, on macOS or Linux. There is nothing else to install.
+You need [Node.js](https://nodejs.org/) 22 or later (`node --version`) and Git, on macOS or Linux.
 
-**[Claude Code](https://code.claude.com/docs/en/skills)**
+One command installs it for Claude Code and Codex, with the [skills](https://github.com/vercel-labs/skills) tool:
 
 ```sh
-git clone https://github.com/Behzadfarooq/agent-line ~/.claude/skills/agent-line
+npx skills add Behzadfarooq/agent-line -g -a claude-code codex -y
 ```
 
-**[Codex](https://developers.openai.com/codex/skills/)**
+To update later:
 
 ```sh
-git clone https://github.com/Behzadfarooq/agent-line ~/.agents/skills/agent-line
+npx skills update agent-line -g -y
 ```
 
 ## Open the menu
 
 In any chat, enter **`/agent-line` in Claude Code** or **`$agent-line` in Codex** (a dollar sign, not a slash). You can also say “Open Agent Line.” Pick an option in the chat, or reply with its number if your app shows a text menu. Opening the menu sends nothing and starts nothing.
 
-If the skill is missing, restart the app. To update later, run `git pull` in the folder you cloned. If Agent Line no longer knows a person after an update, connect to them once more. In Codex, listening needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat. You can always check by hand.
+If the skill is missing, restart the app. If Agent Line no longer knows a person after an update, connect to them once more. In Codex, listening needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat. You can always check by hand.
 
 ## Connect once
 

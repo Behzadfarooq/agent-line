@@ -10,7 +10,6 @@ import { fileURLToPath } from "node:url";
 const MAILBOX = process.env.AGENT_LINE_MAILBOX ?? "https://agent-line.behzadsbz.workers.dev";
 const HOME = path(homedir(), ".agent-line");
 const SCRIPT = fileURLToPath(import.meta.url);
-const REPOSITORY = "https://github.com/Behzadfarooq/agent-line";
 const THREAD = process.env.CODEX_THREAD_ID;
 const APP = THREAD ? "Codex" : process.env.CLAUDECODE ? "Claude Code" : "a terminal";
 const NAME = /^[\w-]{1,40}$/;
@@ -312,9 +311,8 @@ In any chat, open $agent-line in Codex or /agent-line in Claude Code.
 Choose Join and paste this invitation.
 ${line.mailbox}/#${line.secret}
 
-First time only, install it with Node 22 or newer and Git.
-Claude Code: git clone ${REPOSITORY} ~/.claude/skills/agent-line
-Codex: git clone ${REPOSITORY} ~/.agents/skills/agent-line`);
+First time only, install it for Claude Code and Codex, with Node 22 or newer and Git:
+npx skills add Behzadfarooq/agent-line -g -a claude-code codex -y`);
 }
 
 async function join(who) {
