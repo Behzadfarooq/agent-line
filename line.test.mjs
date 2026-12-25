@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { createCipheriv, hkdfSync, randomBytes } from "node:crypto";
+import { once } from "node:events";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { connect } from "node:net";
@@ -70,8 +71,8 @@ const derive = (secret, use) => Buffer.from(hkdfSync("sha256", Buffer.from(secre
 
 // The mailbox as an attacker or a broken client would use it.
 function mailbox(home, who, method, what, body) {
-  const { mailbox: origin, secret, token } = state(home, who);
-  const room = derive(secret, "room").toString("base64url");
+  const { mailbox: origin, secret, token, group } = state(home, who);
+  const room = group ? group + "/group" : derive(secret, "room").toString("base64url");
   return fetch(`${origin}/${room}/${what}`, { method, body, duplex: "half", headers: { authorization: `Bearer ${token}` } });
 }
 
@@ -101,6 +102,163 @@ test("a code works once", async () => {
   const third = await line(computer(), ["join", "ana"], { input: code });
   assert.equal(third.code, 1);
   assert.match(third.err, /already been used/);
+});
+
+async function group(...names) {
+  const owner = computer();
+  const created = await line(owner, ["group", "team", "ana"]);
+  assert.equal(created.code, 0, created.err);
+  const peers = [owner];
+  for (const name of names) {
+    const home = computer();
+    const invite = await line(owner, ["add", "team", name]);
+    assert.equal(invite.code, 0, invite.err);
+    const joined = await line(home, ["join", "team"], { input: invite.out });
+    assert.equal(joined.code, 0, joined.err);
+    peers.push(home);
+  }
+  return peers;
+}
+
+test("group invitations belong to the owner, work once and exclude earlier messages", async () => {
+  const [ana, ben] = await group("ben");
+  assert.equal((await line(ben, ["add", "team", "eve"])).code, 1);
+  assert.equal((await line(ana, ["add", "team", "BEN"])).code, 1);
+  const invite = await line(ana, ["add", "team", "cal"]);
+  await line(ana, ["send", "team"], { input: "before joining" });
+  const members = [computer(), computer()];
+  const joins = await Promise.all(members.map((home) => line(home, ["join", "team"], { input: invite.out })));
+  assert.deepEqual(joins.map((r) => r.code).sort(), [0, 1]);
+  const cal = members[joins.findIndex((r) => !r.code)];
+  await line(ana, ["send", "team"], { input: "after joining" });
+  const fresh = await line(cal, ["read"]);
+  assert.doesNotMatch(fresh.out, /before joining/);
+  assert.match(fresh.out, /after joining/);
+  assert.match((await line(ben, ["read"])).out, /before joining[^]*after joining/);
+  assert.equal((await line(cal, ["read"])).out, "Nothing new.\n");
+});
+
+test("group members can send and answer each other without the owner online", async () => {
+  const [ana, ben, cal, dia] = await group("ben", "cal", "dia");
+  for (const home of [ana, ben, cal, dia]) await line(home, ["read"]);
+  const wait = await listening(cal, "team");
+  const question = run(ben, ["ask", "team"], { input: "Who can review?" });
+  assert.match((await wait.done).out, /team/);
+  const got = (await line(cal, ["read"])).out;
+  assert.match(got, /ben[^]*Who can review/);
+  const number = got.match(/Question (\d+)/)[1];
+  await line(cal, ["answer", "team", number], { input: "I can." });
+  assert.match((await question.done).out, /cal[^]*I can\./);
+  assert.match((await line(dia, ["read"])).out, /Who can review[^]*I can\./);
+  assert.equal((await line(dia, ["answer", "team", number], { input: "Me too." })).code, 0);
+  const read = await line(ben, ["read"]);
+  assert.match(read.out, /dia[^]*Me too\./);
+  assert.doesNotMatch(read.out, /I can\./);
+  assert.match((await line(ana, ["read"])).out, /Who can review[^]*I can\.[^]*Me too\./);
+});
+
+test("same-number group questions get the correct replies in each answer view", async () => {
+  const [ana, ben, cal] = await group("ben", "cal");
+  await Promise.all([line(ana, ["ask", "team"], { input: "A?" }), line(ben, ["ask", "team"], { input: "B?" })]);
+  const questions = (await line(cal, ["read", "team"])).out;
+  for (const name of ["ben", "ana"]) {
+    const id = questions.match(new RegExp(`Question (\\d+) from ${name} in group`))[1];
+    const answer = await line(cal, ["answer", "team", id], { input: `For ${name}` });
+    assert.equal(answer.code, 0, answer.err);
+  }
+  for (const home of [ana, ben, cal]) {
+    assert.equal((await line(home, ["show"])).code, 0);
+    const page = readFileSync(join(home, ".agent-line", "view.html"), "utf8");
+    const items = JSON.parse(page.match(/const items = (\[.*\]);/)[1]);
+    for (const name of ["ana", "ben"]) {
+      const q = items.find((i) => i.ask && i.from === name);
+      assert.equal(q.text, name === "ana" ? "A?" : "B?");
+      assert.deepEqual(q.replies.map((r) => [r.from, r.text]), [["cal", `For ${name}`]]);
+    }
+    assert.match((await line(home, ["people"])).out, /team \(group\): 0 open/);
+  }
+});
+
+test("a private line and a group have separate membership and history", async () => {
+  const [ana, ben, cal] = await group("ben", "cal");
+  const code = (await line(ana, ["invite", "ben", "ana"])).out;
+  assert.equal((await line(ben, ["join", "ana"], { input: code })).code, 0);
+  assert.equal((await line(ana, ["add", "ben", "cal"])).code, 1);
+  assert.equal((await line(ana, ["group", "ben", "ana"])).code, 1);
+  assert.equal((await line(ben, ["members", "team"])).out, "ana (owner)\nben (you)\ncal\n");
+  await line(ana, ["send", "ben"], { input: "only ben" });
+  await line(ana, ["send", "team"], { input: "for everyone" });
+  assert.match((await line(ben, ["read", "ana"])).out, /only ben/);
+  for (const home of [ben, cal]) {
+    const groupOnly = (await line(home, ["read", "team"])).out;
+    assert.match(groupOnly, /for everyone/);
+    assert.doesNotMatch(groupOnly, /only ben/);
+  }
+});
+
+test("group invitations can be replaced before use and retried after a lost response", async () => {
+  const [owner] = await group();
+  const alice = computer();
+  const add = () => line(owner, ["add", "team", "alice"]);
+  const old = (await add()).out;
+  const invitation = (await add()).out;
+  assert.equal((await line(alice, ["join", "team"], { input: old })).code, 1);
+  const [, room, secret] = invitation.match(/#group\.([\w-]{43})\.([\w-]{43})/);
+  const admission = derive(secret, "admission").toString("base64url");
+  const folder = join(alice, ".agent-line", "team");
+  const token = randomBytes(32).toString("base64url");
+  writeFileSync(join(folder, `joining-${admission}`), JSON.stringify(token));
+  const claim = await fetch(`${state(owner, "team").mailbox}/${room}/group/join`, {
+    method: "POST", body: admission, headers: { authorization: `Bearer ${token}` },
+  });
+  assert.equal(claim.status, 200);
+  await line(owner, ["send", "team"], { input: "while disconnected" });
+  assert.equal((await line(alice, ["join", "team"], { input: invitation })).code, 0);
+  assert.match((await line(alice, ["read"])).out, /while disconnected/);
+});
+
+test("group send retries, independent acknowledgments and late waits", async () => {
+  const [ana, ben, cal] = await group("ben", "cal");
+  const code = lockedBy(ana, "team", 1, { from: "ana", text: "encrypted reminder" });
+  const put = (body) => mailbox(ana, "team", "PUT", "messages?n=1", body);
+  assert.equal((await put(code)).status, 202);
+  assert.equal((await put(code)).status, 202);
+  assert.equal((await put(code + "x")).status, 409);
+  const news = (home) => mailbox(home, "team", "GET", "news").then((r) => r.text());
+  assert.equal(await news(ana), "0");
+  assert.equal(await news(ben), "1");
+  const received = await Promise.all(Array.from({ length: 4 }, () => mailbox(ben, "team", "GET", "messages?after=1")));
+  for (const result of received) assert.deepEqual(await result.json(), []);
+  assert.equal(await news(ben), "0");
+  const { mailbox: origin, group: id, token } = state(ben, "team");
+  const socket = new WebSocket(`${origin}/${id}/group/wait?after=0&answer`.replace(/^http/, "ws"), { headers: { authorization: `Bearer ${token}` } });
+  try {
+    const [notice] = await once(socket, "message", { signal: AbortSignal.timeout(3000) });
+    assert.equal(notice.data, "message");
+  } finally {
+    socket.close();
+  }
+  const pending = await (await mailbox(cal, "team", "GET", "messages")).json();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0][1], code);
+  assert.doesNotMatch(JSON.stringify(pending), /encrypted reminder/);
+  assert.match((await line(cal, ["read"])).out, /encrypted reminder/);
+  assert.equal(await news(cal), "0");
+  assert.equal((await put(code)).status, 202);
+  assert.equal(await news(cal), "0");
+});
+
+test("a malformed group post cannot impersonate another member or block the next page", async () => {
+  const [ana, ben] = await group("ben");
+  for (let n = 1; n <= 102; n++) {
+    const body = lockedBy(ana, "team", n, { from: n === 1 ? "ben" : "ana", text: `event-${n}.` });
+    assert.equal((await mailbox(ana, "team", "PUT", `messages?n=${n}`, body)).status, 202);
+  }
+  const messages = await line(ben, ["read"]);
+  assert.doesNotMatch(messages.out, /event-1\./);
+  assert.match(messages.out, /Skipped an unreadable/);
+  assert.equal(messages.out.match(/event-\d+\./g).length, 101);
+  assert.equal((await line(ben, ["read"])).out, "Nothing new.\n");
 });
 
 test("a code is not used up when the connection cannot be saved here", async () => {

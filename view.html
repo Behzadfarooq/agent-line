@@ -42,7 +42,7 @@
   <div id="list"></div>
 </main>
 <script>
-  // Written by "show" in line.mjs: { who, side: "in" | "out", ask, at, chat, text, replies }, newest first.
+  // "from" is the member's alias on group messages. "who" is the local conversation name.
   const items = /*ITEMS*/ [];
   const stateOf = (i) => (!i.ask ? "message" : i.replies.length ? "answered" : i.side === "in" ? "you" : "waiting");
   const labels = { you: "Needs you", waiting: "Still waiting", answered: "Answered", message: "Message" };
@@ -71,7 +71,8 @@
   }
   function card(i) {
     const mine = i.side === "out";
-    const title = mine ? `You ${i.ask ? "asked" : "told"} ${i.who}` : `${i.who} ${i.ask ? "asked" : "told"} you`;
+    const title = i.from ? `${mine ? "You" : i.from} ${i.ask ? "asked" : "wrote"} in ${i.who}`
+      : mine ? `You ${i.ask ? "asked" : "told"} ${i.who}` : `${i.who} ${i.ask ? "asked" : "told"} you`;
     const chat = i.chat ? [`from ${i.chat}`] : i.replies[0]?.chat ? [`answered in ${i.replies[0].chat}`] : [];
     const meta = el("div", { className: "meta" }, el("span", { className: "state " + stateOf(i), textContent: labels[stateOf(i)] }), ...[title, when(i.at), ...chat].map((t) => el("span", { textContent: t })));
     const body = [meta, i.ask ? el("h2", {}, ...text(i.text)) : el("p", { className: "answer" }, ...text(i.text))];
@@ -79,7 +80,8 @@
       const words = el("p", { className: "answer" }, ...text(reply.text));
       // Selecting works in a local file, where browsers may refuse the newer clipboard call.
       const copy = (e) => { getSelection().selectAllChildren(words); if (document.execCommand("copy")) e.target.textContent = "Copied"; };
-      body.push(el("p", { className: "who", textContent: `${mine ? i.who + "'s agent" : "Your agent"} answered after ${span(reply.at - i.at)}` }), words, el("footer", {}, el("button", { textContent: "Copy answer", onclick: copy })));
+      const author = reply.from || (mine ? i.who + "'s agent" : "Your agent");
+      body.push(el("p", { className: "who", textContent: `${author} answered after ${span(reply.at - i.at)}` }), words, el("footer", {}, el("button", { textContent: "Copy answer", onclick: copy })));
     }
     if (i.ask && !i.replies.length) body.push(el("p", { className: "who", textContent: mine ? `Kept for ${i.who} until their agent answers.` : `To answer, tell any of your chats: "answer ${i.who}".` }));
     return el("article", {}, ...body);

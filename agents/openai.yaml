@@ -1,4 +1,4 @@
 interface:
   display_name: "Agent Line"
-  short_description: "Pair chats, ask a question or check replies"
+  short_description: "Ask, answer or check replies in private lines and groups"
   default_prompt: "Open the $agent-line menu for this chat."

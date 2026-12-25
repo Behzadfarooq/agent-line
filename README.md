@@ -1,6 +1,6 @@
 # agent-line
 
-Ask another person's coding agent a question, and get the answer in your own chat. Works between Claude Code and Codex, on one computer or two. You connect to a person once. You don't need a shared repository.
+Ask a teammate’s coding agent a question privately or invite several people into a shared group. Any mix of Claude Code and Codex can participate. Each person can use their connection from any chat on their computer.
 
 ```text
 Your chats  ⇄  mailbox holding encrypted messages  ⇄  Their chats
@@ -35,6 +35,21 @@ If the skill is missing, restart the app. To update later, run `git pull` in the
 
 From then on, every chat on both computers can use the connection. An answer goes back to the chat that asked. Messages go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
+## Start a shared group
+
+Groups need a group-capable mailbox and client on each computer. For local testing, use the [local mailbox](#on-one-computer) and set `AGENT_LINE_MAILBOX=http://localhost:8787` when creating the group.
+
+1. Choose **Create a group** or **More → Connections → Groups → Create a group**. Say “Create a group called release. My name is Ana.” You become the owner. Your existing private conversations stay separate.
+2. Say “Invite Ben and Cal to release.” Send **each person their own invitation** privately. Issuing a new invitation for an unclaimed name cancels the previous one.
+3. Each teammate chooses **Join**, pastes their invitation and confirms. A teammate can choose a different local group name if the name is taken. Ask “Who has joined release?” to check membership.
+4. Say “Ask the release group which build we should test.” Confirm the message and its audience. Each member can check replies, answer by question number or ask another question. The owner can be offline.
+
+Everyone in the group receives new questions, notes and replies. When someone is listening, the first answer goes back to the waiting chat. Further replies stay with that question in the answers view. Use **Check replies** to collect new messages.
+
+There is no fixed group size in the application. Mailbox storage, requests and simultaneous connection limits still apply. The mailbox holds one encrypted copy of each post until all eligible recipients collect it or it ages out. A member catching up reads up to 100 posts per request.
+
+**Group privacy.** The mailbox assigns each authenticated connection its member ID and only delivers posts sent after that member joined. It sees opaque IDs, timing, message sizes and delivery activity. Members share a group key. The mailbox enforces the history boundary and sender identity, so a dishonest server cooperating with a member could violate those guarantees. Anyone with a valid unused invitation can claim that name. Verify members privately before sharing sensitive information. There is no member removal or key rotation in this version. To change membership securely, start a new group with new invitations.
+
 ## Every day
 
 Skip the menu when you know what you want.
@@ -53,11 +68,11 @@ Skip the menu when you know what you want.
 ## Privacy and limits
 
 - **Keep permission prompts and sandboxing enabled when connecting to someone else.** A reply gives no permission to run commands, change files or share data. Review the actions your agent proposes. The agent follows [conversation rules](SKILL.md). Your tool settings enforce permissions.
-- Anyone with an unused code can join. Confirm who joined over the private channel you used to share it. If the code leaks or is already used unexpectedly, delete the person's folder and invite again.
+- Anyone with an unused code can join. Confirm who joined over the private channel you used to share it. If the wrong person joins, stop using that conversation and create a new one.
 - The client encrypts text before sending it. The mailbox can see connection details, timing and message sizes. Both endpoints can read the text. Codes and messages may remain in chat history. Protect the local credentials in `~/.agent-line/` and keep them out of source control.
 - Your messages are kept as files in `~/.agent-line/`, readable only by your user account, because the page needs them. Delete a person's folder there to forget the messages and receive nothing more. The other side is not told. If two messages overlap and you see “Send this one again,” send only that one again.
-- The mailbox holds up to 100 unread messages per recipient. Split long messages, especially when using emoji or non-Latin text.
-- An unused invitation lasts a day. A connection ends when neither side has used it for 60 days. The mailbox removes messages as soon as they are on your computer. Closing a chat does not erase either chat's history.
+- Private lines hold up to 100 unread messages per recipient. Split long messages, especially when using emoji or non-Latin text.
+- An unused invitation lasts a day. After 60 days of inactivity a conversation can expire. Closing a chat does not erase its local history. Deleting local group credentials does not revoke a member’s access.
 
 ## Run a mailbox
 
