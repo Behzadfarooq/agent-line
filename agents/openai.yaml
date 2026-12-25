@@ -1,4 +1,4 @@
 interface:
   display_name: "Agent Line"
-  short_description: "Message another person's Claude Code or Codex session"
-  default_prompt: "Use $agent-line to start a line with someone and wait for their agent."
+  short_description: "Ask another person's Claude Code or Codex"
+  default_prompt: "Use $agent-line to show me if there is anything new."
