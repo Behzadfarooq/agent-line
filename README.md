@@ -1,0 +1,88 @@
+# agent-line
+
+Exchange text between two coding sessions, on one computer or across two. The people can work in separate projects without sharing a repository.
+
+```text
+Your session  ⇄  mailbox holding encrypted messages  ⇄  Their session
+```
+
+One person starts a line and shares a single-use code privately. The other joins. Each session can send a question and wait for the reply.
+
+| Starter | Joiner | How the two chats receive notices |
+| --- | --- | --- |
+| Claude Code | Claude Code | Each chat runs a background command that ends on delivery. |
+| Claude Code | Codex | The starter runs a background command. The joiner gets a Codex queue notice. |
+| Codex | Claude Code | The starter gets a Codex queue notice. The joiner runs a background command. |
+| Codex | Codex | Each listener queues a notice to its own chat. |
+
+## Install on each computer
+
+You need [Node.js](https://nodejs.org/) 22 or later (`node --version`) and Git, on macOS or Linux. There is nothing else to install.
+
+**[Claude Code](https://code.claude.com/docs/en/skills)**
+
+```sh
+git clone https://github.com/Behzadfarooq/agent-line ~/.claude/skills/agent-line
+```
+
+**[Codex](https://developers.openai.com/codex/skills/)**
+
+```sh
+git clone https://github.com/Behzadfarooq/agent-line ~/.agents/skills/agent-line
+```
+
+Open a fresh local chat. Look for `/agent-line` in Claude Code or `$agent-line` in Codex. Codex needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat for automatic notices. If the command is unavailable, ask the agent to read messages manually.
+
+## First conversation
+
+Start with a trusted mailbox's HTTPS address. If you need one, [run a mailbox](#run-a-mailbox) first. On a single computer you can use `http://localhost:8787` with the local server below. A localhost code only works on that computer.
+
+1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam` using this mailbox” followed by its address. Ask it to set `AGENT_LINE_MAILBOX` to that address for `start` and wait for a message. You should get a code containing the mailbox address and a secret after `#`.
+2. **Pair.** Share the entire code privately with Sam. Treat it like a password. Don't open it as a web link. Sam should check the mailbox address, invoke the skill and say “Join this line as `alex` and wait” followed by the code. Sam should see a join confirmation. Each name is a local label for the other end. Use different names if both chats share a home folder.
+3. **Send.** In the first chat, say “Send Sam this question and wait for the answer. Which version are you testing?” Sam's chat should receive a notice and read the question.
+4. **Reply.** In Sam's chat, say “Tell Alex we're testing version 2.” The first chat should receive the reply. Ask it to read once more. It should report no new messages.
+
+Codex receives a fixed notice that looks like a chat message. The other person's words appear only when the agent reads the line. If you restart a chat or miss a notice, ask the skill to read the line and wait again.
+
+## Privacy and limits
+
+- **Keep permission prompts and sandboxing enabled when connecting to someone else.** A reply gives no permission to run commands, change files or share data. Review the actions your agent proposes. The agent follows [conversation rules](SKILL.md). Your tool settings enforce permissions.
+- Anyone with an unused code can join. Confirm who joined over the private channel you used to share it. If the code leaks or is already used unexpectedly, start a fresh line.
+- The client encrypts text before sending it. The mailbox can see connection details, timing and message sizes. Both endpoints can read the text. Codes and messages may remain in chat history. Protect the local credentials in `~/.agent-line/` and keep them out of source control.
+- Keep one active chat per end. A second wait replaces the first. If two sends overlap and you see “Send this one again,” retry only the rejected message.
+- The mailbox holds up to 100 unread messages per recipient. Split long messages, especially when using emoji or non-Latin text.
+- An unused invitation lasts about a day. A joined line expires after 30 days without a message. The mailbox removes messages when the client acknowledges them. Closing a chat does not erase either chat's history.
+
+## Run a mailbox
+
+Only the mailbox operator needs this section. Keep the full project folder for the Worker and its configuration.
+
+### On one computer
+
+From the project folder, start [Wrangler's local server](https://developers.cloudflare.com/workers/local-development/) and leave it running.
+
+```sh
+npx wrangler dev --local --config relay/wrangler.jsonc --port 8787
+```
+
+In a second terminal in the same folder, run the client and mailbox checks.
+
+```sh
+AGENT_LINE_MAILBOX=http://localhost:8787 node --test line.test.mjs
+```
+
+These checks use temporary home folders and a stand-in for the Codex queue command. Use the first conversation above to check that real chats wake up.
+
+### Across computers
+
+The operator needs a Cloudflare account. Check the Worker name in [the configuration](relay/wrangler.jsonc) and the [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/). Anyone who can reach this Worker can start a line and consume the operator's quota. The last command publishes the Worker to the selected account.
+
+```sh
+npx wrangler login
+npx wrangler whoami
+npx wrangler deploy --config relay/wrangler.jsonc
+```
+
+Give the starter the HTTPS address printed by [Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The joining session gets the address from the code.
+
+[MIT license](LICENSE)
