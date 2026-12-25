@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { join as path } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const MAILBOX = process.env.AGENT_LINE_MAILBOX;
+const MAILBOX = process.env.AGENT_LINE_MAILBOX ?? "https://agent-line.behzadsbz.workers.dev";
 const HOME = path(homedir(), ".agent-line");
 const SCRIPT = fileURLToPath(import.meta.url);
 const BEAT = 30_000;
@@ -124,7 +124,6 @@ async function open(who, line, how) {
 }
 
 async function start(who) {
-  if (!MAILBOX) throw new Error("Set AGENT_LINE_MAILBOX to the address of a mailbox.");
   const line = { mailbox: originOf(MAILBOX), secret: randomBytes(32).toString("base64url"), seat: 0 };
   await open(who, line, "start");
   console.log(`Code for "${who}". It works once, within a day. Whoever has it can join:\n${line.mailbox}/#${line.secret}`);

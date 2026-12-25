@@ -35,9 +35,9 @@ Open a fresh local chat. Look for `/agent-line` in Claude Code or `$agent-line` 
 
 ## First conversation
 
-Start with a trusted mailbox's HTTPS address. If you need one, [run a mailbox](#run-a-mailbox) first. On a single computer you can use `http://localhost:8787` with the local server below. A localhost code only works on that computer.
+Lines go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
-1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam` using this mailbox” followed by its address. Ask it to set `AGENT_LINE_MAILBOX` to that address for `start` and wait for a message. You should get a code containing the mailbox address and a secret after `#`.
+1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam` and wait for a message”. You should get a code containing the mailbox address and a secret after `#`.
 2. **Pair.** Share the entire code privately with Sam. Treat it like a password. Don't open it as a web link. Sam should check the mailbox address, invoke the skill and say “Join this line as `alex` and wait” followed by the code. Sam should see a join confirmation. Each name is a local label for the other end. Use different names if both chats share a home folder.
 3. **Send.** In the first chat, say “Send Sam this question and wait for the answer. Which version are you testing?” Sam's chat should receive a notice and read the question.
 4. **Reply.** In Sam's chat, say “Tell Alex we're testing version 2.” The first chat should receive the reply. Ask it to read once more. It should report no new messages.
@@ -83,6 +83,6 @@ npx wrangler whoami
 npx wrangler deploy --config relay/wrangler.jsonc
 ```
 
-Give the starter the HTTPS address printed by [Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The joining session gets the address from the code.
+The person who starts a line sets `AGENT_LINE_MAILBOX` to the HTTPS address printed by [Wrangler](https://developers.cloudflare.com/workers/wrangler/commands/workers/). The joining session gets the address from the code.
 
 [MIT license](LICENSE)
