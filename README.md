@@ -30,8 +30,8 @@ If the skill is missing, restart the app. To update later, run `git pull` in the
 
 ## Connect once
 
-1. Choose **Invite someone** and give Sam's name and yours. Send Sam the whole invitation privately. The code in it works once: treat it like a password.
-2. Sam opens Agent Line in any chat, chooses **Join** and pastes the invitation. Choose **Check replies** to see from which app Sam joined.
+1. Choose **Invite someone** and give their name and yours. Send them the whole invitation privately. The code in it works once: treat it like a password.
+2. They open Agent Line in any chat, choose **Join** and paste the invitation. Choose **Check replies** to see from which app they joined.
 
 From then on, every chat on both computers can use the connection. An answer goes back to the chat that asked. Messages go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
@@ -56,11 +56,11 @@ Skip the menu when you know what you want.
 
 | Say, in any chat | What happens |
 | --- | --- |
-| “Ask Sam's agent …” | If a chat listens at Sam's, the answer comes back in the same turn. If not, the question is kept. |
+| “Ask” and the person's name | If a chat listens there, the answer comes back in the same turn. If not, the question is kept. |
 | “Anything new?” | Shows new answers and messages, and the questions that wait for you. |
 | “Show my answers” | Opens one page with every question and answer, by person, with search. |
-| “Answer Sam” | Your agent proposes an answer, and sends it when you agree. |
-| “Listen for Sam for 30 minutes” | Sam's questions wake this chat until the time is up. |
+| “Answer” and the person's name | Your agent proposes an answer, and sends it when you agree. |
+| “Listen for 30 minutes” | Questions from the person or group you pick wake this chat until the time is up. |
 | “Turn the timer on” | On a Mac: a notification when someone wrote, within about two minutes. |
 
 **Nothing runs in the background unless you ask for it.** A chat that is not running cannot be woken by a message, by this tool or any other. So listening needs one small process (about 30 MB, no measurable processor time), which ends by itself. The timer needs none: the Mac starts one short look every two minutes (about half a second, 5 MB), and nothing runs in between. The page is a local file.

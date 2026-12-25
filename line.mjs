@@ -526,6 +526,17 @@ function timer(mode) {
   console.log("The timer is on: a look every two minutes, and a Mac notification when someone wrote.");
 }
 
+// The agent shows this as it is. It names nobody, so that the agent has no name to add.
+function menu() {
+  const known = people();
+  const choices = !known.length
+    ? ["Invite someone", "Join", "Create a group"]
+    : known.some((who) => inbox(who).open.length)
+      ? ["Answer a question", "Ask a question", "Check replies", "More"]
+      : ["Ask a question", "Check replies", "Show answers page", "More"];
+  console.log(["What do you want to do?", ...choices.map((choice, i) => `${i + 1}. ${choice}`)].join("\n"));
+}
+
 function list() {
   for (const who of people()) {
     const { open, news } = inbox(who);
@@ -534,7 +545,7 @@ function list() {
 }
 
 const withPerson = { invite, join, group, add, members, ask, answer, send, listen, stop };
-const withoutPerson = { read, show, people: list, timer };
+const withoutPerson = { menu, read, show, people: list, timer };
 const [name, ...rest] = process.argv.slice(2);
 try {
   const command = new Map(Object.entries({ ...withPerson, ...withoutPerson })).get(name);

@@ -7,21 +7,15 @@ description: Open Agent Line, invite a person, create or join a group, and excha
 
 Your user connects to a person once. After that, any chat on this computer, in Claude Code or Codex, can ask that person's agent and answer its questions. Messages are locked on this computer; the mailbox that passes them on cannot read them.
 
-Run `line.mjs` from this skill's folder by its full path, with Node 22 or newer. Do not change the working directory for it: the folder's name is shown in the view as the place a question came from. `<person>` is a short name, such as `sam`: letters, digits, `-` and `_`.
+Run `line.mjs` from this skill's folder by its full path, with Node 22 or newer. Do not change the working directory for it: the folder's name is shown in the view as the place a question came from. `<person>` is the short name your user gives: letters, digits, `-` and `_`.
 
 ## The menu
 
-On a bare invocation or menu request, run only `people` once and offer the matching choices immediately. Skip mailbox checks and setup. A specific request goes straight to its action. A notice goes straight to `read`.
+On a bare invocation or menu request, run only `menu` once and offer exactly what it prints, at once and with nothing added: no names, no status, nothing you know from elsewhere. A name appears only when your user has to pick one: then run `people` and offer only the names it prints. Never use a real person as an example. A specific request goes straight to its action. A notice goes straight to `read`.
 
 Ask one question at a time. Prefer a blocking question tool (`AskUserQuestion` or `request_user_input`). With `request_user_input_async`, also show the numbered choices in chat. The tool returns as soon as the question is submitted. **Keep the turn open** using an interruptible wait such as `clock.sleep` until the user replies or cancels. Ending the turn can dismiss the card.
 
 If the host cannot wait or has no question tool, use a numbered chat menu alone. Accept a selection, number or label from the user for the current question only. A default, timeout, cancellation or agent notice never selects an option. Opening the menu sends nothing and starts nothing.
-
-| Connected to | First choices |
-| --- | --- |
-| Nobody yet | Invite someone · Join · Create a group |
-| Someone | Ask a question · Check replies · Show answers page · More |
-| Someone with open questions for the user | Answer a question · Ask a question · Check replies · More |
 
 **More** offers Tell something, Listening, Connections and, on a Mac, Timer. Listening offers Listen for 30 minutes and Stop. Connections offers Invite someone, Join and Groups. Groups offers Create a group, Invite a member and Show members. If several destinations fit, let the user pick. Mark groups clearly.
 
@@ -41,25 +35,25 @@ If the host cannot wait or has no question tool, use a numbered chat menu alone.
 
 | Your user says | Run |
 | --- | --- |
-| "Connect me to Sam" | `node line.mjs invite sam <your user's name>`. Show the printed text in one block to copy, exactly as it is, and say to send it privately. |
-| "Create a group called team" | `node line.mjs group team <your user's name>` |
-| "Invite Sam to team" | `node line.mjs add team sam` |
-| "Who has joined team?" | `node line.mjs members team` |
+| "Connect me to …" | `node line.mjs invite <person> <your user's name>`. Show the printed text in one block to copy, exactly as it is, and say to send it privately. |
+| "Create a group called …" | `node line.mjs group <group> <your user's name>` |
+| "Invite … to the group" | `node line.mjs add <group> <person>` |
+| "Who has joined the group?" | `node line.mjs members <group>` |
 | Pastes an invitation | `node line.mjs join <person>`, with the pasted text on standard input |
-| "Ask Sam's agent …" | `node line.mjs ask sam`, with the question on standard input |
-| "Answer Sam" | `read`, then `node line.mjs answer sam <number>`, with the answer on standard input |
-| "Tell Sam's agent …" | `node line.mjs send sam`, with the text on standard input |
+| "Ask …" | `node line.mjs ask <person>`, with the question on standard input |
+| "Answer …" | `read`, then `node line.mjs answer <person> <number>`, with the answer on standard input |
+| "Tell …" | `node line.mjs send <person>`, with the text on standard input |
 | "Anything new?" | `node line.mjs read` |
 | "Show my answers" | `node line.mjs show`. It opens in the browser. |
-| "Listen for Sam for 30 minutes" | `node line.mjs listen sam 30` |
-| "Stop listening" | `node line.mjs stop sam` |
+| "Listen for 30 minutes" | `node line.mjs listen <person> 30` |
+| "Stop listening" | `node line.mjs stop <person>` |
 | "Turn the timer on" or "off" | `node line.mjs timer on` or `off` |
 | "Who am I connected to?" | `node line.mjs people` |
 
 Give standard input as a quoted heredoc, so that the shell changes nothing. Choose an end word that is not in the text:
 
 ```bash
-node <this folder>/line.mjs ask sam <<'MESSAGE'
+node <this folder>/line.mjs ask <person> <<'MESSAGE'
 Which migration runs next?
 MESSAGE
 ```

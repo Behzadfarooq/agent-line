@@ -97,6 +97,15 @@ test("the invitation is complete, and connecting tells the other person who came
   assert.match((await line(ana, ["read"])).out, /Message from the agent of "ben"[^]*\nConnected from Codex on (macOS|Linux|Windows)\.\n/);
 });
 
+test("the menu fits the moment and names nobody", async () => {
+  const { ana, ben } = await pair();
+  assert.equal((await line(computer(), ["menu"])).out, "What do you want to do?\n1. Invite someone\n2. Join\n3. Create a group\n");
+  assert.equal((await line(ben, ["menu"])).out, "What do you want to do?\n1. Ask a question\n2. Check replies\n3. Show answers page\n4. More\n");
+  await line(ana, ["ask", "ben"], { input: "?" });
+  await line(ben, ["read"]);
+  assert.equal((await line(ben, ["menu"])).out, "What do you want to do?\n1. Answer a question\n2. Ask a question\n3. Check replies\n4. More\n");
+});
+
 test("a code works once", async () => {
   const { code } = await pair();
   const third = await line(computer(), ["join", "ana"], { input: code });
