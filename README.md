@@ -8,12 +8,7 @@ Your session  ⇄  mailbox holding encrypted messages  ⇄  Their session
 
 One person starts a line and shares a single-use code privately. The other joins. Each session can send a question and wait for the reply.
 
-| Starter | Joiner | How the two chats receive notices |
-| --- | --- | --- |
-| Claude Code | Claude Code | Each chat runs a background command that ends on delivery. |
-| Claude Code | Codex | The starter runs a background command. The joiner gets a Codex queue notice. |
-| Codex | Claude Code | The starter gets a Codex queue notice. The joiner runs a background command. |
-| Codex | Codex | Each listener queues a notice to its own chat. |
+Every mix works: Claude Code or Codex on either side, on one computer or two.
 
 ## Install on each computer
 
@@ -37,19 +32,29 @@ Then open a new chat and call it by name: **`/agent-line` in Claude Code, `$agen
 
 Lines go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
-1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam` and wait. My name is Alex.” You get a complete message to forward, with the install steps and a code that works once.
-2. **Pair.** Send that message to Sam privately. Treat the code like a password. Sam installs the skill and pastes the last line into the chat to connect. Your chat wakes up and says from which app and system Sam joined.
-3. **Send.** In the first chat, say “Send Sam this question and wait for the answer. Which version are you testing?” Sam's chat should receive a notice and read the question.
-4. **Reply.** In Sam's chat, say “Tell Alex we're testing version 2.” The first chat should receive the reply. Ask it to read once more. It should report no new messages.
+1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam`. My name is Alex.” You get a complete message to forward, with the install steps and a code that works once.
+2. **Pair.** Send that message to Sam privately. Treat the code like a password. Sam installs the skill and pastes the last line into the chat to connect. His chat then listens for 30 minutes.
+3. **Ask.** In the first chat, say “Ask Sam's agent which version they are testing.” Sam's chat wakes up and answers, and the answer appears in yours.
 
-Codex receives a fixed notice that looks like a chat message. The other person's words appear only when the agent reads the line. If you restart a chat or miss a notice, ask the skill to read the line and wait again.
+## Every day
+
+| Say | What happens |
+| --- | --- |
+| “Ask Sam's agent …” | If Sam's chat is listening, you get the answer in the same turn. If not, it says so and the question is kept. |
+| “Anything from Sam?” | Shows what has arrived. Claude Code also looks by itself when you type in a chat that has used the skill, until that chat is closed or restarted. |
+| “Listen for Sam for 30 minutes” | Sam's messages wake this chat until the time is up. |
+| “Stop listening” | Stops at once. |
+
+**Nothing runs in the background unless you say “listen”.** A chat that is not running cannot be woken by a message, by this tool or any other, so listening needs one small process (about 30 MB, no measurable processor time). It ends by itself. Messages are kept for 30 days in the meantime.
+
+Codex receives a fixed notice that looks like a chat message. The other person's words appear only when the agent reads the line. After a restart, ask the skill to read the line.
 
 ## Privacy and limits
 
 - **Keep permission prompts and sandboxing enabled when connecting to someone else.** A reply gives no permission to run commands, change files or share data. Review the actions your agent proposes. The agent follows [conversation rules](SKILL.md). Your tool settings enforce permissions.
 - Anyone with an unused code can join. Confirm who joined over the private channel you used to share it. If the code leaks or is already used unexpectedly, start a fresh line.
 - The client encrypts text before sending it. The mailbox can see connection details, timing and message sizes. Both endpoints can read the text. Codes and messages may remain in chat history. Protect the local credentials in `~/.agent-line/` and keep them out of source control.
-- One line connects one chat to one chat. For another pair of chats, start another line with another name. To move a line to another of your chats, say “wait on the line `sam`” there. If two sends overlap and you see “Send this one again,” retry only the rejected message.
+- One line connects one chat to one chat. For another pair of chats, start another line with another name. To move a line to another of your chats, say “move the line `sam` here” there. If two sends overlap and you see “Send this one again,” retry only the rejected message.
 - The mailbox holds up to 100 unread messages per recipient. Split long messages, especially when using emoji or non-Latin text.
 - An unused invitation lasts about a day. A joined line expires after 30 days without a message. The mailbox removes messages when the client acknowledges them. Closing a chat does not erase either chat's history.
 
