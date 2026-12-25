@@ -83,13 +83,14 @@ export class Line extends DurableObject {
     if (!Number.isSafeInteger(n)) return reply(400);
     if (!(Number(request.headers.get("content-length") ?? NaN) <= MAX_BYTES)) return reply(413);
     const body = await request.text();
-    const waiting = await this.ctx.storage.list({ prefix: `${to}:` });
+    const unread = await this.ctx.storage.list({ prefix: `${to}:` });
     if (n <= ((await this.ctx.storage.get(`last${to}`)) ?? 0)) return reply(409);
-    if (waiting.size >= MAX_WAITING) return reply(429);
+    if (unread.size >= MAX_WAITING) return reply(429);
     await this.ctx.storage.put({ [place(to, n)]: body, [`last${to}`]: n });
     if (joined) await this.ctx.storage.setAlarm(Date.now() + 30 * DAY);
-    for (const socket of this.ctx.getWebSockets(String(to))) finish(socket, "message");
-    return reply(204);
+    const listeners = this.ctx.getWebSockets(String(to));
+    for (const socket of listeners) finish(socket, "message");
+    return reply(listeners.length ? 200 : 202); // 202: kept, but no session is waiting for it
   }
 
   // Holds a connection open until a message is waiting. One connection per seat.

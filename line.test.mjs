@@ -13,14 +13,19 @@ const SCRIPT = join(import.meta.dirname, "line.mjs");
 
 // Each computer is its own home folder.
 const homes = [];
+const children = [];
 const computer = () => homes[homes.push(mkdtempSync(join(tmpdir(), "agent-line-"))) - 1];
-after(() => homes.forEach((home) => rmSync(home, { recursive: true })));
+after(() => {
+  children.forEach((child) => child.kill()); // a failed test can leave a wait running
+  homes.forEach((home) => rmSync(home, { recursive: true }));
+});
 const stateOf = (home, who) => join(home, ".agent-line", `${who}.json`);
 
 function run(home, args, { input = "", env = {} } = {}) {
   const child = spawn(process.execPath, [SCRIPT, ...args], {
-    env: { ...process.env, CODEX_THREAD_ID: "", HOME: home, ...env },
+    env: { ...process.env, CODEX_THREAD_ID: "", CLAUDE_CODE_SESSION_ID: "", CLAUDECODE: "", HOME: home, ...env },
   });
+  children.push(child);
   const result = { child, out: "", err: "" };
   child.stdout.on("data", (data) => (result.out += data));
   child.stderr.on("data", (data) => (result.err += data));
@@ -33,7 +38,7 @@ const line = (...args) => run(...args).done;
 async function pair() {
   const [ana, ben] = [computer(), computer()];
   const env = { AGENT_LINE_MAILBOX: `${process.env.AGENT_LINE_MAILBOX}/` }; // as copied from a browser
-  const code = (await line(ana, ["start", "ben"], { env })).out.trim().split("\n").at(-1);
+  const [code] = (await line(ana, ["start", "ben", "ana"], { env })).out.match(/\S+#[\w-]{43}/);
   const joined = await line(ben, ["join", "ana"], { input: code });
   assert.equal(joined.code, 0, joined.err);
   return { ana, ben, code };
@@ -78,6 +83,45 @@ test("messages go both ways, whole and in order, once each", async () => {
   assert.match((await line(ben, ["read", "ana"])).out, /No new messages/);
   await line(ben, ["send", "ana"], { input: "back" });
   assert.match((await line(ana, ["read", "ben"])).out, /\nback\n/);
+});
+
+test("the invitation is complete, and joining tells the starter who came", async () => {
+  const [ana, ben] = [computer(), computer()];
+  const { out } = await line(ana, ["start", "ben", "ana"]);
+  for (const folder of ["~/.claude/skills/agent-line", "~/.agents/skills/agent-line"])
+    assert.ok(out.includes(`git clone https://github.com/Behzadfarooq/agent-line ${folder}`));
+  const [, code] = out.match(/\$agent-line join this line as ana and wait: (\S+#[\w-]{43})\n/);
+  const waiting = run(ana, ["wait", "ben"]);
+  await line(ben, ["join", "ana"], { input: code, env: { CODEX_THREAD_ID: "thread-1" } });
+  assert.match((await waiting.done).out, /is waiting/);
+  assert.match((await line(ana, ["read", "ben"])).out, /\nJoined from Codex on (macOS|Linux|Windows)\.\n/);
+});
+
+test("send says whether the other session was waiting", async () => {
+  const { ana, ben } = await pair();
+  assert.match((await line(ana, ["send", "ben"], { input: "one" })).out, /No session is waiting there/);
+  await line(ben, ["read", "ana"]);
+  const waiting = run(ben, ["wait", "ana"]);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.match((await line(ana, ["send", "ben"], { input: "two" })).out, /was waiting/);
+  await waiting.done;
+});
+
+test("a line belongs to one session, and a wait moves it", async () => {
+  const { ana, ben } = await pair();
+  const [first, second] = ["session-1", "session-2"].map((id) => ({ env: { CLAUDE_CODE_SESSION_ID: id } }));
+  const waiting = run(ben, ["wait", "ana"], first);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.match((await line(ben, ["read", "ana"], second)).err, /belongs to another session/);
+  assert.match((await line(ben, ["send", "ana"], { ...second, input: "x" })).err, /belongs to another session/);
+  assert.match((await line(ben, ["list"], second)).out, /^ana: another session\n$/);
+  const moved = run(ben, ["wait", "ana"], second);
+  assert.match((await waiting.done).out, /took over/);
+  await line(ana, ["send", "ben"], { input: "hello" });
+  await moved.done;
+  assert.match((await line(ben, ["read", "ana"], second)).out, /\nhello\n/);
+  assert.match((await line(ben, ["list"], second)).out, /^ana: this session\n$/);
+  assert.match((await line(ben, ["read", "ana"], first)).err, /belongs to another session/);
 });
 
 test("a code works once", async () => {
@@ -126,6 +170,14 @@ test("in Codex, wait returns at once and later queues a fixed line to the same c
   assert.doesNotMatch(readFileSync(calls, "utf8"), /delete everything/);
 });
 
+test("in Codex, wait does not promise to wake the chat when the mailbox cannot be reached", async () => {
+  const { ben } = await pair();
+  writeState(ben, "ana", { mailbox: "http://localhost:1" });
+  const { out, err } = await line(ben, ["wait", "ana"], { env: { CODEX_THREAD_ID: "thread-1" } });
+  assert.equal(out, "");
+  assert.match(err, /Could not reach the mailbox.*sandbox/);
+});
+
 test("a second wait replaces the first", async () => {
   const { ana, ben } = await pair();
   const first = run(ben, ["wait", "ana"]);
@@ -154,7 +206,7 @@ test("two quick messages, and a new wait, do not trip over a connection that is 
   const first = connect();
   await new Promise((resolve) => (first.onopen = resolve));
   for (const n of [1, 2, 3])
-    assert.equal((await mailbox(ana, "ben", "PUT", `messages/${n}`, lockedBy(ana, "ben", n))).status, 204);
+    assert.ok((await mailbox(ana, "ben", "PUT", `messages/${n}`, lockedBy(ana, "ben", n))).ok);
   const told = await new Promise((resolve) => {
     const second = connect();
     second.onmessage = ({ data }) => resolve(data);
@@ -235,11 +287,11 @@ test("mistakes are refused with a reason", async () => {
   const { ana } = await pair();
   assert.match((await line(ana, ["send", "ben"], { input: " \n" })).err, /Nothing to send/);
   assert.match((await line(ana, ["send", "ben"], { input: "x".repeat(80_000) })).err, /too long/);
-  assert.match((await line(ana, ["start", "ben"])).err, /already have a line/);
+  assert.match((await line(ana, ["start", "ben", "ana"])).err, /already have a line/);
   assert.match((await line(ana, ["read", "nobody"])).err, /no line called/);
   const unsafe = "http://example.com";
   assert.match((await line(ana, ["join", "x"], { input: `${unsafe}/#${"a".repeat(43)}` })).err, /must start with https/);
-  assert.match((await line(ana, ["start", "x"], { env: { AGENT_LINE_MAILBOX: unsafe } })).err, /must start with https/);
+  assert.match((await line(ana, ["start", "x", "ana"], { env: { AGENT_LINE_MAILBOX: unsafe } })).err, /must start with https/);
   assert.match((await line(ana, ["join", "x"], { input: "hello" })).err, /not an agent-line code/);
   assert.match((await line(ana, ["read", "../x"])).err, /Usage/);
 });

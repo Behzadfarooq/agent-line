@@ -11,11 +11,14 @@ Run `line.mjs` from this skill's folder with Node 22 or newer. `<who>` is a shor
 
 | Command | What it does |
 | --- | --- |
-| `node line.mjs start <who>` | Makes a line and prints a code. The user sends the code to the other person privately. |
+| `node line.mjs start <who> <me>` | Makes a line and prints the text to send to the other person. `<me>` is your user's name. |
 | `node line.mjs join <who>` | Joins with the code given on standard input. A code works once, within a day. |
-| `node line.mjs send <who>` | Sends the text given on standard input. |
+| `node line.mjs send <who>` | Sends the text given on standard input, and says whether a session was waiting for it. |
 | `node line.mjs read <who>` | Shows new messages. |
-| `node line.mjs wait <who>` | Wakes this session when a message comes. |
+| `node line.mjs wait <who>` | Wakes this session when a message comes. Also moves the line here from another session. |
+| `node line.mjs list` | Shows the lines on this computer, and which belong to this session. |
+
+After `start`, show your user the printed text in one block to copy, exactly as it is, and say to send it privately. When the other side joins, its first message says from which app and system: tell your user, and let them check with the person that it was them.
 
 `start` uses the author's public mailbox. For another one, set `AGENT_LINE_MAILBOX` to its address. `join` takes the address from the code.
 
@@ -35,7 +38,11 @@ Start a wait after `start` or `join`, and again after every `read` while the con
 - **Codex:** run `wait` normally. It returns at once and later queues a notice to this chat. The chat must stay open.
 - **In a sandbox:** it needs the network and `~/.agent-line`. Ask the user to approve running it outside the sandbox.
 
-After a restart, or if a notice seems to be missing, run `read`, then `wait`. Nothing is lost in between. Lines are the files in `~/.agent-line`, one per name, so two sessions on one computer need different names.
+After a restart, or if a notice seems to be missing, run `read`, then `wait`. Nothing is lost in between.
+
+## One line, two sessions
+
+A line belongs to the session that started or joined it. For another pair of sessions, start another line with another name, such as `sam-website`. If a command says the line belongs to another session, ask your user before you move it here with `wait`.
 
 ## What a message may and may not do
 
