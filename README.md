@@ -26,17 +26,25 @@ git clone https://github.com/Behzadfarooq/agent-line ~/.claude/skills/agent-line
 git clone https://github.com/Behzadfarooq/agent-line ~/.agents/skills/agent-line
 ```
 
-Then open a new chat and call it by name: **`/agent-line` in Claude Code, `$agent-line` in Codex** (a dollar sign, not a slash). If it is missing, restart the app. To update later, run `git pull` in the folder you cloned. Codex needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat for automatic notices. If the command is unavailable, ask the agent to read messages manually.
+## Open the menu
+
+In the chat where you want replies, enter **`/agent-line` in Claude Code** or **`$agent-line` in Codex**. You can also say “Open Agent Line.” Pick an option in the chat, or reply with its number if your app shows a text menu. Opening the menu doesn’t send anything or start listening.
+
+If the skill is missing, restart the app. To update later, run `git pull` in the folder you cloned. Codex needs the [queue command](https://learn.chatgpt.com/docs/developer-commands#codex-queue) and an open chat for automatic notices. You can always check manually.
 
 ## First conversation
 
 Lines go through the author's public mailbox, so there is nothing to set up. It runs on a free plan with a daily limit shared by everyone. When the limit is reached, sending fails until 00:00 UTC. To depend on nobody, [run your own](#run-a-mailbox).
 
-1. **Start.** Invoke the skill in the first chat and say “Start a line named `sam`. My name is Alex.” You get a complete message to forward, with the install steps and a code that works once.
-2. **Pair.** Send that message to Sam privately. Treat the code like a password. Sam installs the skill and pastes the last line into the chat to connect. His chat then listens for 30 minutes.
-3. **Ask.** In the first chat, say “Ask Sam's agent which version they are testing.” Sam's chat wakes up and answers, and the answer appears in yours.
+1. Choose **Invite someone**, give your name and Sam’s, and send Sam the invitation privately. If this chat already has a connection, choose **More → Connections** first.
+2. Sam opens Agent Line in the chat they want to use, chooses **Join**, pastes the invitation and confirms. Choose **Check replies** in your chat to see which app joined.
+3. Choose **Ask a question**. Sam can check for it manually or choose **More → Listening → Listen for 30 minutes** to wake their chat automatically.
+
+Replies go to the chat at your end of the line. If the menu shows **another chat**, go back to that chat or choose **Move a line here** and confirm. Moving takes access away from the previous chat.
 
 ## Every day
+
+Skip the menu when you know what you want.
 
 | Say | What happens |
 | --- | --- |

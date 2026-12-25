@@ -85,16 +85,30 @@ test("messages go both ways, whole and in order, once each", async () => {
   assert.match((await line(ana, ["read", "ben"])).out, /\nback\n/);
 });
 
-test("the invitation is complete, and joining tells the starter who came", async () => {
+test("a whole invitation pairs the chosen chats without requesting a listener", async () => {
   const [ana, ben] = [computer(), computer()];
-  const { out } = await line(ana, ["start", "ben", "ana"]);
+  const env = { CLAUDE_CODE_SESSION_ID: "starter" };
+  const { out } = await line(ana, ["start", "ben", "ana"], { env });
   for (const folder of ["~/.claude/skills/agent-line", "~/.agents/skills/agent-line"])
     assert.ok(out.includes(`git clone https://github.com/Behzadfarooq/agent-line ${folder}`));
-  const [, code] = out.match(/\$agent-line join this line as ana, and listen for 30 minutes: (\S+#[\w-]{43})\n/);
-  const waiting = run(ana, ["wait", "ben"]);
-  await line(ben, ["join", "ana"], { input: code, env: { CODEX_THREAD_ID: "thread-1" } });
+  assert.ok(!/listen/i.test(out), "pairing must not request a listener");
+  const waiting = run(ana, ["wait", "ben"], { env });
+  const peer = { env: { CODEX_THREAD_ID: "thread-1" } };
+  const joined = await line(ben, ["join", "ana"], { input: out, ...peer });
+  assert.equal(joined.code, 0, joined.err);
+  assert.match((await line(ben, ["list"], peer)).out, /ana: this session/);
   assert.match((await waiting.done).out, /is waiting/);
-  assert.match((await line(ana, ["read", "ben"])).out, /\nJoined from Codex on (macOS|Linux|Windows)\.\n/);
+  assert.match((await line(ana, ["read", "ben"], { env })).out, /\nJoined from Codex on (macOS|Linux|Windows)\.\n/);
+});
+
+test("an ambiguous paste uses neither invitation", async () => {
+  const [ana, ben] = [computer(), computer()];
+  const first = (await line(ana, ["start", "ben", "ana"])).out;
+  const second = (await line(ana, ["start", "sam", "ana"])).out;
+  const join = (input) => line(ben, ["join", "ana"], { input });
+  assert.match((await join(first + second)).err, /one invitation/i);
+  assert.equal((await join(first)).code, 0);
+  assert.equal((await line(computer(), ["join", "ana"], { input: second })).code, 0);
 });
 
 test("send says whether the other session was waiting", async () => {

@@ -161,21 +161,21 @@ async function start(who, me) {
   if (!NAME.test(me ?? "")) throw new Error("Usage: line.mjs start <name of the other side> <your user's name>");
   const line = { mailbox: originOf(MAILBOX), secret: randomBytes(32).toString("base64url"), seat: 0 };
   await open(who, line, "start");
-  console.log(`The line "${who}" is ready. Your user sends the text below to ${who}, privately. The code works once, within a day.
+  console.log(`${me} invited you to connect with Agent Line. Keep this invitation private. It works once within 24 hours.
+In the chat you want to connect, open $agent-line in Codex or /agent-line in Claude Code.
+Choose Join and paste this invitation.
+${line.mailbox}/#${line.secret}
 
-Let's connect our coding sessions with agent-line.
-1. Install it once. It needs Node 22 or newer.
-   Claude Code: git clone ${REPOSITORY} ~/.claude/skills/agent-line
-   Codex: git clone ${REPOSITORY} ~/.agents/skills/agent-line
-2. In the session you want to connect, paste this. In Claude Code, begin with /agent-line instead.
-   $agent-line join this line as ${me}, and listen for ${LISTEN} minutes: ${line.mailbox}/#${line.secret}
-`);
+First time only, install with Node 22 or newer and Git.
+Claude Code: git clone ${REPOSITORY} ~/.claude/skills/agent-line
+Codex: git clone ${REPOSITORY} ~/.agents/skills/agent-line`);
 }
 
 async function join(who) {
-  const code = input();
-  const [, url, secret] = /^(\S+)#([\w-]{43})$/.exec(code.trim()) ?? [];
-  if (!secret) throw new Error("That is not an agent-line code.");
+  const codes = [...input().matchAll(/(?:^|\s)(https?:\/\/[^\s/?#@]+)\/?#([\w-]{43})(?=\s|$)/g)];
+  if (!codes.length) throw new Error("That is not an agent-line code.");
+  if (codes.length > 1) throw new Error("Paste only one invitation at a time.");
+  const [, url, secret] = codes[0];
   await open(who, { mailbox: originOf(url), secret, seat: 1 }, "join");
   console.log(`Joined. This line is called "${who}" here.`);
   const app = THREAD ? "Codex" : process.env.CLAUDECODE ? "Claude Code" : "a terminal";
