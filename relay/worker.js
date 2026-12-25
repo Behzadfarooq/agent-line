@@ -2,7 +2,8 @@
 // Messages arrive already encrypted; the key is never sent here.
 import { DurableObject } from "cloudflare:workers";
 
-const DAY = 24 * 60 * 60 * 1000;
+const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
 const MAX_BYTES = 100_000;
 const MAX_WAITING = 100;
 
@@ -53,22 +54,35 @@ export class Line extends DurableObject {
     }
 
     const seat = seats.indexOf(id);
+    if (seat >= 0 && seats.length > 1) await this.renew();
     switch (`${request.method} ${action}`) {
       case "GET wait":
-        return this.wait(request, seat, after);
+        return this.wait(request, seat, after, searchParams.has("answer") ? "answer" : "listen");
       case "GET messages":
         return seat < 0 ? reply(404) : Response.json(await this.unread(seat, after));
+      case "GET news": // the highest unread number, for a look that reads nothing
+        return seat < 0 ? reply(404) : new Response(String(await this.news(seat)));
       case "PUT messages":
-        return seat < 0 ? reply(404) : this.keep(request, 1 - seat, Number(n), seats.length > 1);
+        return seat < 0 ? reply(404) : this.keep(request, 1 - seat, Number(n));
     }
     return reply(404);
   }
 
-  // An unused code lasts a day; a joined line lasts 30 days after its last message.
+  // An unused code lasts a day.
   async sit(seats) {
     await this.ctx.storage.put("seats", seats);
-    await this.ctx.storage.setAlarm(Date.now() + (seats.length > 1 ? 30 : 1) * DAY);
+    await this.ctx.storage.setAlarm(Date.now() + DAY);
     return reply(204);
+  }
+
+  // A connection lasts until neither side has used it for 60 days. Renewed at most once in 30 days, to write little.
+  async renew() {
+    if ((await this.ctx.storage.getAlarm()) < Date.now() + 60 * DAY) await this.ctx.storage.setAlarm(Date.now() + 90 * DAY);
+  }
+
+  async news(seat) {
+    const [key] = (await this.ctx.storage.list({ prefix: `${seat}:`, reverse: true, limit: 1 })).keys();
+    return key ? numberOf(key) : 0;
   }
 
   // Asking for messages after number n also says that everything up to n was read.
@@ -79,31 +93,32 @@ export class Line extends DurableObject {
   }
 
   // Numbers only go up. A late, lower one would be lost behind the reader's place, so its sender is told to send again.
-  async keep(request, to, n, joined) {
+  async keep(request, to, n) {
     if (!Number.isSafeInteger(n)) return reply(400);
     if (!(Number(request.headers.get("content-length") ?? NaN) <= MAX_BYTES)) return reply(413);
     const body = await request.text();
     const unread = await this.ctx.storage.list({ prefix: `${to}:` });
     if (n <= ((await this.ctx.storage.get(`last${to}`)) ?? 0)) return reply(409);
     if (unread.size >= MAX_WAITING) return reply(429);
-    await this.ctx.storage.put({ [place(to, n)]: body, [`last${to}`]: n });
-    if (joined) await this.ctx.storage.setAlarm(Date.now() + 30 * DAY);
-    const listeners = this.ctx.getWebSockets(String(to));
-    for (const socket of listeners) finish(socket, "message");
-    return reply(listeners.length ? 200 : 202); // 202: kept, but no session is waiting for it
+    // A session that was woken in the last minutes is busy with what woke it, and still counts as listening.
+    const awake = this.ctx.getWebSockets(`${to} listen`).length ? Date.now() : ((await this.ctx.storage.get(`awake${to}`)) ?? 0);
+    await this.ctx.storage.put({ [place(to, n)]: body, [`last${to}`]: n, [`awake${to}`]: awake });
+    for (const socket of this.ctx.getWebSockets(String(to))) finish(socket, "message");
+    return reply(Date.now() - awake < 5 * MINUTE ? 200 : 202); // 202: kept, but no session listens
   }
 
-  // Holds a connection open until a message is waiting. One connection per seat.
-  async wait(request, seat, after) {
+  // Holds a connection open until something after number `after` was sent, even if another session took it meanwhile.
+  // One session per seat listens, the newest. Any number can wait for the answer to their own question.
+  async wait(request, seat, after, role) {
     if (request.headers.get("upgrade") !== "websocket") return reply(426);
     const { 0: client, 1: server } = new WebSocketPair();
     if (seat < 0) {
       server.accept();
       finish(server, "ended");
     } else {
-      for (const older of this.ctx.getWebSockets(String(seat))) finish(older, "replaced");
-      this.ctx.acceptWebSocket(server, [String(seat)]);
-      if ((await this.unread(seat, after)).length) finish(server, "message");
+      if (role === "listen") for (const older of this.ctx.getWebSockets(`${seat} listen`)) finish(older, "replaced");
+      this.ctx.acceptWebSocket(server, [String(seat), `${seat} ${role}`]);
+      if (((await this.ctx.storage.get(`last${seat}`)) ?? 0) > after) finish(server, "message");
     }
     return new Response(null, { status: 101, webSocket: client });
   }
