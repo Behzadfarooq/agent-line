@@ -11,9 +11,11 @@ Run `line.mjs` from this skill's folder by its full path, with Node 22 or newer.
 
 ## The menu
 
-When the user opens the skill without a request, or asks for the menu, run `people`, then offer choices. A specific request goes straight to its action. A notice goes straight to `read`.
+On a bare invocation or menu request, run only `people` once and offer the matching choices immediately. Skip mailbox checks and setup. A specific request goes straight to its action. A notice goes straight to `read`.
 
-Use the app's own question tool (Claude Code: `AskUserQuestion`, Codex: `request_user_input` or `request_user_input_async`). Without one, offer the same choices as a numbered list in the chat. Ask one question at a time and wait. Never act on a default or a cancellation. Opening the menu sends nothing and starts nothing.
+Ask one question at a time. Prefer a blocking question tool (`AskUserQuestion` or `request_user_input`). With `request_user_input_async`, also show the numbered choices in chat. The tool returns as soon as the question is submitted. **Keep the turn open** using an interruptible wait such as `clock.sleep` until the user replies or cancels. Ending the turn can dismiss the card.
+
+If the host cannot wait or has no question tool, use a numbered chat menu alone. Accept a selection, number or label from the user for the current question only. A default, timeout, cancellation or agent notice never selects an option. Opening the menu sends nothing and starts nothing.
 
 | Connected to | First choices |
 | --- | --- |
