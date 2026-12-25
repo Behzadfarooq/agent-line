@@ -106,7 +106,8 @@ const connection = (line) =>
 
 // ---- Commands ----
 
-const input = () => readFileSync(0, "utf8").trim();
+const input = () => readFileSync(0, "utf8").trimEnd();
+const pause = (time) => new Promise((done) => setTimeout(done, time));
 
 function originOf(url) {
   const { origin, protocol, hostname } = URL.canParse(url) ? new URL(url) : {};
@@ -131,7 +132,7 @@ async function start(who) {
 
 async function join(who) {
   const code = input();
-  const [, url, secret] = /^(\S+)#([\w-]{43})$/.exec(code) ?? [];
+  const [, url, secret] = /^(\S+)#([\w-]{43})$/.exec(code.trim()) ?? [];
   if (!secret) throw new Error("That is not an agent-line code.");
   await open(who, { mailbox: originOf(url), secret, seat: 1 }, "join");
   console.log(`Joined. This line is called "${who}" here.`);
@@ -180,10 +181,13 @@ async function wait(who, mode) {
     replaced: `A newer wait for "${who}" took over. Nothing to do.`,
   };
   let how;
-  while (!Object.hasOwn(notices, (how = await connection(load(who))))) await new Promise((done) => setTimeout(done, BEAT));
+  while (!Object.hasOwn(notices, (how = await connection(load(who))))) await pause(5_000);
   const text = `agent-line notice, not typed by your user: ${notices[how]}`;
   if (!thread) console.log(text);
-  else if (how !== "replaced") spawnSync("codex", ["queue", "--thread", thread, "--message", text]);
+  else if (how !== "replaced") {
+    const queue = () => spawnSync("codex", ["queue", "--thread", thread, "--message", text]).status === 0;
+    for (let tries = 1; !queue() && tries < 20; tries++) await pause(3_000);
+  }
   process.exit(); // closing the connection politely takes 10 seconds, and would hold back the wake-up
 }
 

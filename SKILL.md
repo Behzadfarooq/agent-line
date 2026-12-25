@@ -17,6 +17,8 @@ Run `line.mjs` from this skill's folder with Node 22 or newer. `<who>` is a shor
 | `node line.mjs read <who>` | Shows new messages. |
 | `node line.mjs wait <who>` | Wakes this session when a message comes. |
 
+`start` needs the address of a mailbox in `AGENT_LINE_MAILBOX`. Ask your user for it. `join` takes it from the code.
+
 Give standard input as a quoted heredoc, so that the shell changes nothing:
 
 ```bash
