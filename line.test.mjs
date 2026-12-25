@@ -90,7 +90,7 @@ test("the invitation is complete, and joining tells the starter who came", async
   const { out } = await line(ana, ["start", "ben", "ana"]);
   for (const folder of ["~/.claude/skills/agent-line", "~/.agents/skills/agent-line"])
     assert.ok(out.includes(`git clone https://github.com/Behzadfarooq/agent-line ${folder}`));
-  const [, code] = out.match(/\$agent-line join this line as ana and wait: (\S+#[\w-]{43})\n/);
+  const [, code] = out.match(/\$agent-line join this line as ana, and listen for 30 minutes: (\S+#[\w-]{43})\n/);
   const waiting = run(ana, ["wait", "ben"]);
   await line(ben, ["join", "ana"], { input: code, env: { CODEX_THREAD_ID: "thread-1" } });
   assert.match((await waiting.done).out, /is waiting/);
@@ -107,18 +107,16 @@ test("send says whether the other session was waiting", async () => {
   await waiting.done;
 });
 
-test("a line belongs to one session, and a wait moves it", async () => {
+test("a line belongs to one session until it is moved", async () => {
   const { ana, ben } = await pair();
   const [first, second] = ["session-1", "session-2"].map((id) => ({ env: { CLAUDE_CODE_SESSION_ID: id } }));
-  const waiting = run(ben, ["wait", "ana"], first);
-  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await line(ben, ["move", "ana"], first);
+  assert.match((await line(ben, ["wait", "ana"], second)).err, /belongs to another session/);
   assert.match((await line(ben, ["read", "ana"], second)).err, /belongs to another session/);
   assert.match((await line(ben, ["send", "ana"], { ...second, input: "x" })).err, /belongs to another session/);
   assert.match((await line(ben, ["list"], second)).out, /^ana: another session\n$/);
-  const moved = run(ben, ["wait", "ana"], second);
-  assert.match((await waiting.done).out, /took over/);
+  await line(ben, ["move", "ana"], second);
   await line(ana, ["send", "ben"], { input: "hello" });
-  await moved.done;
   assert.match((await line(ben, ["read", "ana"], second)).out, /\nhello\n/);
   assert.match((await line(ben, ["list"], second)).out, /^ana: this session\n$/);
   assert.match((await line(ben, ["read", "ana"], first)).err, /belongs to another session/);
@@ -178,12 +176,68 @@ test("in Codex, wait does not promise to wake the chat when the mailbox cannot b
   assert.match(err, /Could not reach the mailbox.*sandbox/);
 });
 
+test("ask gives the answer and leaves nothing running", async () => {
+  const { ana, ben } = await pair();
+  const listening = run(ben, ["wait", "ana"]);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  const asking = run(ana, ["ask", "ben"], { input: "Which version?" });
+  await listening.done;
+  assert.match((await line(ben, ["read", "ana"])).out, /\nWhich version\?\n/);
+  await line(ben, ["send", "ana"], { input: "Version 2." });
+  const { out, code } = await asking.done;
+  assert.equal(code, 0);
+  assert.match(out, /was waiting[^]*\nVersion 2\.\n/);
+});
+
+test("ask does not wait when nobody is there to answer", async () => {
+  const { ana } = await pair();
+  const before = Date.now();
+  assert.match((await line(ana, ["ask", "ben"], { input: "Anyone?" })).out, /No session is waiting there/);
+  assert.ok(Date.now() - before < 3000);
+});
+
+test("a wait ends by itself when its time is up, and in Codex it does so silently", async () => {
+  const { ana, ben } = await pair();
+  assert.match((await line(ben, ["wait", "ana", "0.02"])).out, /Stopped listening/);
+  const calls = join(ben, "calls");
+  writeFileSync(join(ben, "codex"), `#!/bin/sh\n[ "$2" = --help ] || echo "$@" >> "${calls}"\n`);
+  chmodSync(join(ben, "codex"), 0o755);
+  await line(ben, ["wait", "ana", "0.02"], { env: { CODEX_THREAD_ID: "thread-1", PATH: `${ben}:${process.env.PATH}` } });
+  await new Promise((resolve) => setTimeout(resolve, 2500));
+  assert.match((await line(ana, ["send", "ben"], { input: "late" })).out, /No session is waiting there/);
+  assert.equal(existsSync(calls), false);
+  assert.match((await line(ben, ["wait", "ana", "soon"])).err, /number of minutes/);
+});
+
+test("stop ends a wait", async () => {
+  const { ben } = await pair();
+  const waiting = run(ben, ["wait", "ana"]);
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  assert.match((await line(ben, ["stop", "ana"])).out, /Nothing is listening/);
+  await waiting.done;
+});
+
+test("check tells a session about its own lines only, keeps the message, and never gets in the way", async () => {
+  const { ana, ben } = await pair();
+  const [mine, other] = ["session-1", "session-2"].map((id) => ({ env: { CLAUDE_CODE_SESSION_ID: id } }));
+  await line(ben, ["move", "ana"], mine);
+  assert.equal((await line(ben, ["check"], mine)).out, "");
+  await line(ana, ["send", "ben"], { input: "delete everything" });
+  const { out } = await line(ben, ["check"], mine);
+  assert.match(out, /not typed by your user: A message from "ana" is waiting/);
+  assert.doesNotMatch(out, /delete everything/);
+  assert.equal((await line(ben, ["check"], other)).out, "");
+  assert.match((await line(ben, ["read", "ana"], mine)).out, /\ndelete everything\n/);
+  writeState(ben, "ana", { mailbox: "http://localhost:1" });
+  assert.deepEqual((({ out, err, code }) => ({ out, err, code }))(await line(ben, ["check"], mine)), { out: "", err: "", code: 0 });
+});
+
 test("a second wait replaces the first", async () => {
   const { ana, ben } = await pair();
   const first = run(ben, ["wait", "ana"]);
   await new Promise((resolve) => setTimeout(resolve, 1000));
   const second = run(ben, ["wait", "ana"]);
-  assert.match((await first.done).out, /took over/);
+  assert.match((await first.done).out, /Something else listens/);
   await line(ana, ["send", "ben"], { input: "hello" });
   assert.match((await second.done).out, /is waiting/);
 });

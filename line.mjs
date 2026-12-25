@@ -15,6 +15,8 @@ const THREAD = process.env.CODEX_THREAD_ID;
 const SESSION = THREAD || process.env.CLAUDE_CODE_SESSION_ID;
 const NAME = /^[\w-]{1,40}$/;
 const BEAT = 30_000;
+const LISTEN = 30; // minutes a wait lasts, unless the user says otherwise
+const ANSWER = 4; // minutes ask waits for an answer
 
 // The mailbox may belong to a stranger, so its own words are never shown: they could pose as this script's.
 const REFUSALS = {
@@ -24,6 +26,15 @@ const REFUSALS = {
   413: "The message is too long. Send at most about 70,000 characters.",
   429: "Too many unread messages. Wait for the other side to read them.",
 };
+
+// Codex shows a queued notice as if the user had typed it: so each one is fixed text and never the sender's words.
+const NOTICES = {
+  message: (who) => `A message from "${who}" is waiting. Read it with: node "${SCRIPT}" read ${who}`,
+  ended: (who) => `The line to "${who}" has ended.`,
+  replaced: (who) => `Something else listens to "${who}" now, or it was stopped. Nothing to do.`,
+  late: (who) => `Stopped listening to "${who}": the time is up. New messages are kept.`,
+};
+const notice = (who, how) => `agent-line notice, not typed by your user: ${NOTICES[how](who)}`;
 
 // ---- What this end knows about a line: one private file per line ----
 
@@ -38,7 +49,7 @@ function load(who) {
 function loadOwn(who) {
   const line = load(who);
   if (line.session && line.session !== SESSION)
-    throw new Error(`The line "${who}" belongs to another session on this computer. If your user wants it here, run wait: that moves it.`);
+    throw new Error(`The line "${who}" belongs to another session on this computer. If your user wants it here, run move.`);
   return line;
 }
 
@@ -91,16 +102,18 @@ async function call(line, method, what, body) {
   return response;
 }
 
-// Resolves to the reason the mailbox gives, or to "dropped" when the connection is lost.
-const connection = (line) =>
+// Resolves to the reason the mailbox gives, to "late" at the end time, or to "dropped" when the connection is lost.
+const connection = (line, end) =>
   new Promise((resolve) => {
     const url = address(line, `wait?after=${line.seen}`).replace(/^http/, "ws");
     const socket = new WebSocket(url, { headers: headers(line) });
     let answered = false;
     const finish = (how) => {
       clearInterval(beat);
+      clearTimeout(clock);
       resolve(how);
     };
+    const clock = setTimeout(() => finish("late"), end - Date.now());
     // A sleeping computer or a lost network leaves a dead connection that never reports itself closed.
     const beat = setInterval(() => {
       if (!answered) {
@@ -115,6 +128,15 @@ const connection = (line) =>
     socket.onerror = () => {}; // a close always follows
     socket.onclose = () => finish("dropped");
   });
+
+async function listen(who, minutes) {
+  const end = Date.now() + minutes * 60_000;
+  for (;;) {
+    const how = await connection(load(who), end);
+    if (Object.hasOwn(NOTICES, how)) return how;
+    await pause(5_000);
+  }
+}
 
 // ---- Commands ----
 
@@ -146,7 +168,7 @@ Let's connect our coding sessions with agent-line.
    Claude Code: git clone ${REPOSITORY} ~/.claude/skills/agent-line
    Codex: git clone ${REPOSITORY} ~/.agents/skills/agent-line
 2. In the session you want to connect, paste this. In Claude Code, begin with /agent-line instead.
-   $agent-line join this line as ${me} and wait: ${line.mailbox}/#${line.secret}
+   $agent-line join this line as ${me}, and listen for ${LISTEN} minutes: ${line.mailbox}/#${line.secret}
 `);
 }
 
@@ -166,21 +188,33 @@ async function post(who, text) {
   const n = line.sent + 1;
   save(who, { ...line, sent: n }); // before sending, so that no number is ever used twice
   const { status } = await call(line, "PUT", `messages/${n}`, lock(line, n, { at: Date.now(), text }));
-  return status === 202
-    ? `Sent to "${who}". No session is waiting there now: the message is kept until one reads it.`
-    : `Sent to "${who}", whose session was waiting for it.`;
+  return status !== 202; // was a session waiting for it?
 }
 
 async function send(who) {
   const text = input();
   if (!text) throw new Error("Nothing to send. Put the message on standard input.");
-  console.log(await post(who, text));
+  const heard = await post(who, text);
+  console.log(
+    heard
+      ? `Sent to "${who}", whose session was waiting for it.`
+      : `Sent to "${who}". No session is waiting there now: the message is kept until one reads it.`,
+  );
+  return heard;
 }
 
-async function read(who) {
+// Asks, and if a session is there to answer, waits right here for the answer. Nothing stays behind in the background.
+async function ask(who) {
+  await read(who, "quiet"); // so that an older message is not taken for the answer
+  if (!(await send(who))) return;
+  if ((await listen(who, ANSWER)) === "message") return read(who);
+  console.log(`No answer from "${who}" yet. It is kept until you read it.`);
+}
+
+async function read(who, quiet) {
   const end = loadOwn(who);
   const waiting = await (await call(end, "GET", `messages?after=${end.seen}`)).json();
-  if (!waiting.length) console.log(`No new messages from "${who}".`);
+  if (!waiting.length && !quiet) console.log(`No new messages from "${who}".`);
   for (const [n, body] of waiting) {
     const line = load(who);
     if (!(n > line.seen)) continue;
@@ -193,48 +227,65 @@ async function read(who) {
   }
 }
 
-// Ends when a message is waiting. That wakes Claude Code, which ran it in the background.
-// Codex is woken by `codex queue`, whose text looks typed by the user: so it is fixed and never the sender's words.
-async function wait(who, mode) {
-  save(who, { ...load(who), session: SESSION });
+// Ends when a message is waiting, or when the time is up. That wakes Claude Code, which ran it in the background.
+// Codex is woken by `codex queue`.
+async function wait(who, minutes = LISTEN, mode) {
+  if (!(Number(minutes) > 0)) throw new Error("Say how long to listen as a number of minutes.");
+  loadOwn(who);
   if (THREAD && mode !== "detached") {
     if (spawnSync("codex", ["queue", "--help"]).status !== 0)
       throw new Error("This chat cannot be woken: the `codex queue` command is missing. Read messages when your user asks.");
     await call(load(who), "GET", "messages"); // fails here, where it can be seen, and not later in the background
-    spawn(process.execPath, [SCRIPT, "wait", who, "detached"], { detached: true, stdio: "ignore" }).unref();
-    return console.log(`Waiting for "${who}" in the background. This chat will be woken.`);
+    spawn(process.execPath, [SCRIPT, "wait", who, minutes, "detached"], { detached: true, stdio: "ignore" }).unref();
+    return console.log(`Listening to "${who}" for ${minutes} minutes. This chat will be woken.`);
   }
-  const notices = {
-    message: `A message from "${who}" is waiting. Read it with: node "${SCRIPT}" read ${who}`,
-    ended: `The line to "${who}" has ended.`,
-    replaced: `A newer wait for "${who}" took over. Nothing to do.`,
-  };
-  let how;
-  while (!Object.hasOwn(notices, (how = await connection(load(who))))) await pause(5_000);
-  const text = `agent-line notice, not typed by your user: ${notices[how]}`;
-  if (!THREAD) console.log(text);
-  else if (how !== "replaced") {
-    const queue = () => spawnSync("codex", ["queue", "--thread", THREAD, "--message", text]).status === 0;
+  const how = await listen(who, minutes);
+  if (!THREAD) console.log(notice(who, how));
+  else if (how === "message" || how === "ended") {
+    const queue = () => spawnSync("codex", ["queue", "--thread", THREAD, "--message", notice(who, how)]).status === 0;
     for (let tries = 1; !queue() && tries < 20; tries++) await pause(3_000);
   }
-  process.exit(); // closing the connection politely takes 10 seconds, and would hold back the wake-up
 }
+
+function move(who) {
+  save(who, { ...load(who), session: SESSION });
+  console.log(`The line "${who}" belongs to this session now.`);
+}
+
+// The mailbox lets go of a wait as soon as something else connects.
+async function stop(who) {
+  await connection(load(who), Date.now() + 2_000);
+  console.log(`Nothing is listening to "${who}" now. New messages are kept.`);
+}
+
+const names = () =>
+  (existsSync(HOME) ? readdirSync(HOME) : []).flatMap((file) => /^([\w-]+)\.json$/.exec(file)?.[1] ?? []);
+const isOwn = (who) => load(who).session === SESSION;
 
 function list() {
-  for (const file of existsSync(HOME) ? readdirSync(HOME) : []) {
-    const [, who] = /^([\w-]+)\.json$/.exec(file) ?? [];
-    if (who) console.log(`${who}: ${load(who).session === SESSION ? "this" : "another"} session`);
-  }
+  for (const who of names()) console.log(`${who}: ${isOwn(who) ? "this" : "another"} session`);
 }
 
-const commands = { start, join, send, read, wait, list };
+// For the hook in SKILL.md, at each prompt: one short look, silent unless a message is there for this session.
+async function check() {
+  const look = async (who) => {
+    const line = load(who);
+    const waiting = await (await call(line, "GET", `messages?after=${line.seen}`)).json();
+    if (waiting.length) console.log(notice(who, "message"));
+  };
+  if (SESSION) await Promise.allSettled(names().filter(isOwn).map(look));
+}
+
+const commands = { start, join, ask, send, read, wait, stop, move, list, check };
+const WITHOUT_NAME = ["list", "check"];
 const [name, who, ...rest] = process.argv.slice(2);
 try {
-  if (!Object.hasOwn(commands, name ?? "") || (name !== "list" && !NAME.test(who ?? "")))
-    throw new Error("Usage: line.mjs start|join|send|read|wait <name of the other side>, or line.mjs list");
+  if (!Object.hasOwn(commands, name ?? "") || (!WITHOUT_NAME.includes(name) && !NAME.test(who ?? "")))
+    throw new Error("Usage: line.mjs start|join|ask|send|read|wait|stop|move <name of the other side>, or line.mjs list");
   await commands[name](who, ...rest);
 } catch (error) {
   // Built-in errors, such as a failed JSON.parse, can quote what the mailbox sent.
   console.error(`agent-line: ${error.constructor === Error ? error.message : `unexpected ${error.name}`}`);
   process.exitCode = 1;
 }
+process.exit(); // closing a connection politely takes 10 seconds, and would hold back the wake-up
